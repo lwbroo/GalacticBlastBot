@@ -1,0 +1,1269 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>星際爆破機兵 (Galactic Blast Bot)</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #1a1a2e;
+            overflow: hidden;
+            font-family: 'Courier New', Courier, monospace;
+            touch-action: none;
+            user-select: none;
+        }
+        
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            outline: none;
+        }
+
+        canvas {
+            background: linear-gradient(to bottom, #0f0c29, #302b63, #24243e);
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            image-rendering: pixelated;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            display: flex; flex-direction: column; justify-content: space-between;
+        }
+
+        #hud {
+            padding: 20px;
+            display: flex; justify-content: space-between;
+            color: white; font-size: 24px; font-weight: bold; text-shadow: 2px 2px 0 #000;
+            pointer-events: none;
+            align-items: flex-start;
+        }
+        
+        #hud-left {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        #hud-right-group {
+            display: flex; gap: 15px; align-items: flex-start; pointer-events: auto;
+        }
+
+        .heart { color: #e74c3c; }
+        .coin { color: #f1c40f; }
+        .level-indicator { color: #3498db; margin-right: 15px; }
+
+        #energy-bar-container {
+            width: 200px;
+            height: 15px;
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid #fff;
+            border-radius: 10px;
+            overflow: hidden;
+            position: relative;
+            margin-top: 5px;
+        }
+        
+        #energy-bar-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #3498db, #2980b9);
+            transition: width 0.2s;
+        }
+        
+        #energy-text {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 10px;
+            color: #fff;
+            text-shadow: 1px 1px 1px #000;
+            white-space: nowrap;
+        }
+
+        .energy-full {
+            box-shadow: 0 0 15px #00ffff;
+            animation: pulseBorder 1s infinite;
+        }
+        .energy-full #energy-bar-fill {
+            background: linear-gradient(90deg, #f1c40f, #e67e22);
+        }
+        @keyframes pulseBorder {
+            0% { border-color: #fff; }
+            50% { border-color: #00ffff; }
+            100% { border-color: #fff; }
+        }
+
+        .ai-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border: 2px solid #fff; border-radius: 8px; color: white;
+            padding: 8px 12px; font-family: inherit; font-weight: bold; cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3); transition: transform 0.1s;
+            font-size: 16px; text-transform: uppercase; display: flex; align-items: center; gap: 5px;
+        }
+        .ai-btn:active { transform: scale(0.95); }
+
+        #controls-hint {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            color: rgba(255, 255, 255, 0.7); font-size: 16px; text-align: center;
+            pointer-events: none; background: rgba(0, 0, 0, 0.5);
+            padding: 8px 15px; border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.2);
+            text-shadow: 1px 1px 2px black;
+        }
+
+        #start-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.8); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; color: white; z-index: 20;
+            pointer-events: auto; cursor: pointer;
+        }
+
+        #comms-box {
+            position: absolute; top: 80px; right: 20px; width: 300px;
+            background: rgba(0, 20, 0, 0.9); border: 2px solid #0f0; padding: 15px;
+            color: #0f0; font-family: inherit; display: none; z-index: 5;
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.2); pointer-events: none;
+        }
+        #comms-box h3 { margin: 0 0 10px 0; font-size: 16px; border-bottom: 1px dashed #0f0; padding-bottom: 5px; }
+        #comms-text { font-size: 14px; line-height: 1.4; min-height: 40px; }
+        .typing-cursor::after { content: '▋'; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        #controls {
+            pointer-events: auto; padding: 20px; height: 120px;
+            display: flex; justify-content: space-between; align-items: center; opacity: 0.7;
+        }
+        .btn-group, .d-pad { display: flex; gap: 15px; }
+        .d-pad { gap: 10px; }
+        .btn {
+            width: 60px; height: 60px; background: rgba(255, 255, 255, 0.1);
+            border: 2px solid rgba(255, 255, 255, 0.5); border-radius: 10px;
+            color: white; display: flex; justify-content: center; align-items: center;
+            font-size: 24px; user-select: none; transition: background 0.1s;
+        }
+        .btn:active, .btn.pressed { background: rgba(255, 255, 255, 0.4); transform: scale(0.95); }
+        .btn-action { background: rgba(231, 76, 60, 0.3); border-color: #c0392b; border-radius: 50%; }
+        .btn-ulti { border-color: #f1c40f; color: #f1c40f; }
+        
+        #game-over-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9); display: none; flex-direction: column;
+            justify-content: center; align-items: center; color: white; z-index: 10;
+            padding: 20px; box-sizing: border-box; text-align: center; pointer-events: auto;
+        }
+        h1 { margin: 0 0 10px 0; font-size: 40px; text-transform: uppercase; letter-spacing: 5px; color: #e74c3c; }
+        h1.victory { color: #2ecc71; }
+        #ai-report-box {
+            background: rgba(255, 255, 255, 0.1); border-left: 4px solid #f1c40f;
+            padding: 15px; margin: 20px 0; max-width: 600px; text-align: left;
+            font-size: 14px; line-height: 1.5; color: #ddd; min-height: 80px;
+        }
+        button.restart-btn {
+            padding: 15px 40px; font-size: 20px; background: #27ae60; border: none;
+            color: white; cursor: pointer; font-family: inherit; text-transform: uppercase;
+            border-bottom: 4px solid #1e8449; margin-top: 20px;
+        }
+        button.restart-btn:active { border-bottom: 0px; margin-top: 24px; }
+        
+        #level-transition {
+            position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+            color: white; font-size: 40px; font-weight: bold; text-shadow: 0 0 10px #3498db;
+            opacity: 0; pointer-events: none; transition: opacity 0.5s; text-align: center; width: 100%;
+        }
+        ::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="game-container" tabindex="0">
+    <canvas id="gameCanvas"></canvas>
+    <div id="level-transition">LEVEL 2<br>SKY HIGH</div>
+    
+    <!-- 啟動畫面 -->
+    <div id="start-screen">
+        <h1>星際爆破機兵</h1>
+        <p style="font-size: 20px; margin-bottom: 20px;">點擊畫面開始遊戲</p>
+        <div style="font-size: 14px; color: #ccc;">
+            鍵盤操作:<br>
+            移動: ← → / A D | 跳躍: ↑ / W<br>
+            射擊: Space / Z | 劍擊: C | 蹲下: ↓<br>
+            大招: X (能量滿時)
+        </div>
+    </div>
+
+    <div id="ui-layer">
+        <div id="hud">
+            <div id="hud-left">
+                <div><span class="level-indicator" id="level-display">LV.1</span><span class="heart">❤❤❤</span> <span id="hp-display"></span></div>
+                <div id="energy-bar-container">
+                    <div id="energy-bar-fill"></div>
+                    <div id="energy-text">ENERGY 0%</div>
+                </div>
+            </div>
+            <div id="hud-right-group">
+                <button class="ai-btn" id="btn-tactical" onclick="requestTacticalSupport()"><span>✨</span> 戰術支援</button>
+                <div><span class="coin">★</span> <span id="score-display">0000</span></div>
+            </div>
+        </div>
+        <div id="controls-hint" style="display:none;">
+            移動: ← → | 跳躍: ↑ | 射擊: Space | 劍擊: C | 大招: X
+        </div>
+        <div id="comms-box"><h3>/// INCOMING TRANSMISSION ///</h3><div id="comms-text" class="typing-cursor">連線中...</div></div>
+        <div id="controls">
+            <div class="d-pad"><div class="btn" id="btn-left">◀</div><div class="btn" id="btn-right">▶</div></div>
+            <div class="btn-group">
+                <div class="btn btn-ulti" id="btn-ulti">X</div>
+                <div class="btn btn-action" id="btn-bomb">💣</div>
+                <div class="btn" id="btn-jump">▲</div>
+            </div>
+        </div>
+    </div>
+    <div id="game-over-screen">
+        <h1 id="game-over-title">任務失敗</h1><p>最終得分: <span id="final-score">0</span></p>
+        <div id="ai-report-box"><strong style="color: #f1c40f;">✨ 戰後評估報告 (Analyzing...):</strong><br><span id="ai-report-text">正在從黑盒子下載數據...</span></div>
+        <button class="restart-btn" onclick="resetGame()">重新啟動系統</button>
+    </div>
+</div>
+
+<script>
+// --- 全局變數與初始化 ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const gameContainer = document.getElementById('game-container'); 
+const apiKey = ""; 
+
+let gameRunning = false; // 初始為 false，等待點擊
+let score = 0;
+let frameCount = 0;
+let isVictory = false;
+let currentLevel = 1; 
+let screenShake = 0;
+
+// 物理常數
+const DEFAULT_GRAVITY = 0.6;
+let GRAVITY = DEFAULT_GRAVITY;
+const FRICTION = 0.8;
+const MOVE_SPEED = 5;
+const JUMP_FORCE = -14;
+
+let camera = { x: 0, y: 0 };
+const keys = { left: false, right: false, jump: false, shoot: false, up: false, down: false, sword: false, ultimate: false };
+
+let player;
+let platforms = [];
+let enemies = [];
+let projectiles = [];
+let particles = [];
+let backgroundStars = [];
+let goal;
+let flightItem = null;
+
+// --- 視窗調整 ---
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    backgroundStars = [];
+    for(let i=0; i<150; i++) { 
+        backgroundStars.push({
+            x: Math.random() * canvas.width, y: Math.random() * canvas.height,
+            size: Math.random() * 2.5 + 0.5, speed: Math.random() * 0.8 + 0.1, 
+            color: Math.random() > 0.8 ? '#a0c4ff' : '#ffffff' 
+        });
+    }
+}
+window.addEventListener('resize', resize);
+resize();
+
+// --- 啟動邏輯 ---
+document.getElementById('start-screen').addEventListener('click', function() {
+    this.style.display = 'none';
+    gameContainer.focus();
+    document.getElementById('controls-hint').style.display = 'block';
+    resetGame(); // 開始遊戲
+});
+
+// --- UI 更新函式 ---
+function updateHealthUI() {
+    const hearts = document.getElementById('hp-display');
+    if (!player) return;
+    let hStr = "";
+    for(let i=0; i<player.hp; i++) hStr += "❤";
+    hearts.innerHTML = hStr;
+}
+
+function updateEnergyUI() {
+    if (!player) return;
+    const fill = document.getElementById('energy-bar-fill');
+    const text = document.getElementById('energy-text');
+    const container = document.getElementById('energy-bar-container');
+    
+    const pct = Math.min(100, (player.energy / player.maxEnergy) * 100);
+    fill.style.width = pct + "%";
+    
+    if (player.energy >= player.maxEnergy) {
+        text.innerText = "PRESS X !";
+        container.classList.add('energy-full');
+    } else {
+        text.innerText = `ENERGY ${Math.floor(pct)}%`;
+        container.classList.remove('energy-full');
+    }
+}
+
+// --- API 整合 ---
+async function callGemini(prompt, targetElementId) {
+    if (!apiKey) {
+        // 靜默失敗，不影響遊戲
+        return;
+    }
+    try {
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+        });
+        if (!response.ok) throw new Error('Network response was not ok');
+        const data = await response.json();
+        const text = data.candidates[0].content.parts[0].text;
+        const element = document.getElementById(targetElementId);
+        element.innerText = "";
+        let i = 0;
+        function typeWriter() {
+            if (i < text.length) { element.innerText += text.charAt(i); i++; setTimeout(typeWriter, 30); }
+        }
+        typeWriter();
+    } catch (error) {
+        console.error("AI Error:", error);
+        document.getElementById(targetElementId).innerText = "訊號干擾...";
+    }
+}
+
+function requestTacticalSupport() {
+    const box = document.getElementById('comms-box');
+    box.style.display = 'block';
+    document.getElementById('comms-text').innerText = "連線總部中...";
+    setTimeout(() => { box.style.display = 'none'; }, 8000);
+    let loc = "小行星帶 (LV.1)";
+    if (currentLevel === 2) loc = "高空雲層 (LV.2)";
+    if (currentLevel === 3) loc = "深海海溝 (LV.3)";
+    const prompt = `你是一個科幻遊戲的「AI 戰術指揮官」。玩家狀態：血量 ${player.hp}/5, 分數 ${score}, 地點: ${loc}。請用繁體中文給一句簡短戰術建議 (30字內)。`;
+    callGemini(prompt, 'comms-text');
+}
+
+function generateMissionReport(isWin) {
+    document.getElementById('ai-report-text').innerText = "正在分析黑盒子數據...";
+    let prompt = isWin ? `玩家在「星際爆破機兵」全破通關！得分: ${score}。請生成繁體中文「勝利戰報」(50字)。` : `玩家在「星際爆破機兵」Level ${currentLevel} 失敗。得分: ${score}。請生成繁體中文「戰後評估」(50字)。`;
+    callGemini(prompt, 'ai-report-text');
+}
+
+// --- 遊戲類別 ---
+
+class Entity {
+    constructor(x, y, width, height, color) {
+        this.x = x; this.y = y; this.width = width; this.height = height; this.color = color;
+        this.vx = 0; this.vy = 0; this.grounded = false; this.markedForDeletion = false;
+    }
+    draw(ctx, camX, camY) {
+        ctx.fillStyle = this.color; ctx.fillRect(this.x - camX, this.y - camY, this.width, this.height);
+    }
+    update() {
+        this.vy += GRAVITY; this.x += this.vx; this.y += this.vy;
+    }
+    checkCollision(other) {
+        return (this.x < other.x + other.width && this.x + this.width > other.x && this.y < other.y + other.height && this.y + this.height > other.y);
+    }
+}
+
+class Player extends Entity {
+    constructor(x, y) {
+        super(x, y, 35, 60, '#3498db');
+        this.hp = 5; this.facingRight = true; this.invincibleTimer = 0;
+        this.shootCooldown = 0; this.animTimer = 0; this.isWalking = false;
+        this.hasFlightGear = false;
+        this.inSubmarine = false; 
+        this.isSquatting = false; 
+        
+        this.energy = 0;
+        this.maxEnergy = 10;
+        this.isGiant = false;
+        this.giantTimer = 0; 
+        
+        this.spinTimer = 0; 
+        this.spinCooldown = 0; 
+        this.spinRadius = 80; 
+    }
+    update() {
+        this.isWalking = false;
+        this.isSquatting = false;
+
+        if (keys.ultimate && this.energy >= this.maxEnergy && !this.isGiant && !this.inSubmarine) {
+            this.activateGiantMode();
+        }
+
+        if (this.isGiant) {
+            this.updateGiantMode();
+            return;
+        }
+
+        if (keys.left) { this.vx = -MOVE_SPEED; this.facingRight = false; this.isWalking = true; }
+        else if (keys.right) { this.vx = MOVE_SPEED; this.facingRight = true; this.isWalking = true; }
+        else { this.vx *= FRICTION; }
+
+        if (keys.down && this.grounded && !this.hasFlightGear && !this.inSubmarine) {
+            this.isSquatting = true;
+            this.vx = 0; 
+        }
+
+        if (this.hasFlightGear || this.inSubmarine) {
+            if (keys.up || keys.jump) { 
+                this.vy = -MOVE_SPEED; 
+                createDust(this.x + this.width/2, this.y + this.height, 1, this.inSubmarine?'#ffffff':'#00ffff'); 
+            }
+            else if (keys.down) { this.vy = MOVE_SPEED; }
+            else { this.vy *= FRICTION; }
+            
+            const groundY = canvas.height - 100;
+            const topLimit = -300;
+            const bottomLimit = groundY + 50;
+
+            if (this.y < topLimit) { this.y = topLimit; this.vy = 0; }
+            if (this.y > bottomLimit) { this.y = bottomLimit; this.vy = 0; }
+
+        } else {
+            if (keys.jump && this.grounded && !this.isSquatting) {
+                this.vy = JUMP_FORCE; this.grounded = false;
+                createDust(this.x + this.width/2, this.y + this.height, 10, currentLevel===1?'#7f8c8d':'#ecf0f1');
+            }
+            this.vy += GRAVITY;
+        }
+
+        if (keys.sword && this.spinCooldown <= 0) {
+            this.startSpinAttack();
+        }
+
+        if (keys.shoot && this.shootCooldown <= 0) {
+            this.shootWeapon();
+            this.shootCooldown = currentLevel === 1 ? 30 : (currentLevel === 3 ? 20 : 30);
+        }
+        
+        if (this.shootCooldown > 0) this.shootCooldown--;
+        if (this.invincibleTimer > 0) this.invincibleTimer--;
+        if (this.spinCooldown > 0) this.spinCooldown--;
+        
+        if (this.spinTimer > 0) {
+            this.spinTimer--;
+            this.checkSpinHit();
+        }
+        
+        if (this.isWalking || this.hasFlightGear || this.inSubmarine) this.animTimer++;
+
+        this.x += this.vx; this.y += this.vy;
+
+        this.grounded = false;
+        if (!this.hasFlightGear && !this.inSubmarine && this.vy >= 0) {
+            for (let p of platforms) {
+                if (this.x + this.width > p.x && this.x < p.x + p.width) {
+                    if (this.y + this.height > p.y && this.y + this.height - this.vy <= p.y + 10) {
+                        this.vy = 0; this.y = p.y - this.height; this.grounded = true;
+                    }
+                }
+            }
+        }
+        if (!this.hasFlightGear && !this.inSubmarine && this.y > canvas.height + 300) this.takeDamage(3);
+    }
+
+    activateGiantMode() {
+        this.isGiant = true;
+        this.giantTimer = 900; // 15秒
+        this.energy = 0;
+        updateEnergyUI();
+        
+        screenShake = 20;
+        for(let i=0; i<50; i++) particles.push(new Particle(this.x, this.y, '#00ffff', 3));
+        
+        this.width = 80;
+        this.height = 120;
+        this.y -= 60; 
+        this.hasFlightGear = true; 
+        this.invincibleTimer = 900; 
+        
+        document.getElementById('comms-box').style.display = 'block';
+        document.getElementById('comms-text').innerText = "【系統】B-0MB 改 (巨神兵模式) 啟動！";
+        setTimeout(() => { document.getElementById('comms-box').style.display = 'none'; }, 3000);
+    }
+
+    updateGiantMode() {
+        this.giantTimer--;
+        if (this.giantTimer <= 0) {
+            this.isGiant = false;
+            this.width = 35;
+            this.height = 60;
+            this.hasFlightGear = (currentLevel === 2 && flightItem === null); 
+            this.invincibleTimer = 60;
+            return;
+        }
+
+        if (keys.left) { this.vx = -MOVE_SPEED; this.facingRight = false; }
+        else if (keys.right) { this.vx = MOVE_SPEED; this.facingRight = true; }
+        else { this.vx *= FRICTION; }
+        
+        if (keys.up || keys.jump) this.vy = -MOVE_SPEED;
+        else if (keys.down) this.vy = MOVE_SPEED;
+        else this.vy *= FRICTION;
+
+        this.x += this.vx; this.y += this.vy;
+
+        // 巨神兵攻擊 - Space: 煉獄波浪噴射
+        if (keys.shoot && frameCount % 3 === 0) { // 射速極快
+             const dir = this.facingRight ? 1 : -1;
+             const startX = this.facingRight ? this.x + this.width : this.x - 20;
+             const waveY = Math.sin(frameCount * 0.3) * 8; // 波浪幅度
+             projectiles.push(new Bullet(startX, this.y + this.height/2, dir * 12, '#ff4500', false, 'fire_wave'));
+             projectiles[projectiles.length-1].vy = waveY;
+        }
+
+        // 巨神兵攻擊 - C: 一字橫斬
+        if (keys.sword && this.spinCooldown <= 0) {
+            this.spinCooldown = 30; 
+            const dir = this.facingRight ? 1 : -1;
+            // 生成一個寬扁的劍氣
+            projectiles.push(new Bullet(this.x + (this.facingRight?this.width:-300), this.y + 30, dir * 25, '#00ffff', false, 'giant_slash'));
+            screenShake = 10;
+        }
+        if (this.spinCooldown > 0) this.spinCooldown--;
+    }
+    
+    startSpinAttack() {
+        this.spinTimer = 15; 
+        this.spinCooldown = 180; 
+        screenShake = 5;
+        for(let i=0; i<10; i++) particles.push(new Particle(this.x + this.width/2, this.y + this.height/2, '#e74c3c', 1.5));
+    }
+
+    checkSpinHit() {
+        const cx = this.x + this.width/2; const cy = this.y + this.height/2;
+        enemies.forEach(e => {
+            const dx = (e.x + e.width/2) - cx; const dy = (e.y + e.height/2) - cy;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < this.spinRadius + e.width/2) {
+                if (e.type === 2 || e.type === 4) e.takeDamage(e.maxHp + 10);
+                else e.takeDamage(10);
+                e.x += dx > 0 ? 10 : -10; e.y += dy > 0 ? 10 : -10;
+            }
+        });
+    }
+
+    shootWeapon() {
+        const startX = this.facingRight ? this.x + this.width : this.x - 15;
+        const dir = this.facingRight ? 1 : -1;
+        if (currentLevel === 1) {
+            const velX = dir * 6; projectiles.push(new Bomb(startX, this.y + 15, velX, -5));
+        } else if (currentLevel === 2) {
+            const velX = dir * 15; projectiles.push(new Bullet(startX, this.y + 25, velX, '#00ffff'));
+            for(let i=0; i<3; i++) particles.push(new Particle(startX, this.y + 25, '#00ffff', 0.5));
+        } else if (currentLevel === 3) {
+            const velX = dir * 10; projectiles.push(new Bullet(startX, this.y + 25, velX, '#f1c40f', true));
+            for(let i=0; i<5; i++) particles.push(new Particle(startX, this.y + 25, '#ffffff', 0.5));
+        }
+    }
+    takeDamage(amount) {
+        if (this.invincibleTimer > 0) return;
+        this.hp -= amount; this.invincibleTimer = 60; screenShake = 10; updateHealthUI();
+        if (this.hp <= 0) gameOver();
+    }
+    
+    addEnergy(amount) {
+        if (!this.isGiant && !this.inSubmarine) {
+            this.energy += amount;
+            if (this.energy > this.maxEnergy) this.energy = this.maxEnergy;
+            updateEnergyUI();
+        }
+    }
+
+    draw(ctx, camX, camY) {
+        if (this.invincibleTimer > 0 && Math.floor(Date.now() / 50) % 2 === 0 && !this.isGiant) return;
+        const sx = this.x - camX; const sy = this.y - camY;
+        const cx = sx + this.width/2; const cy = sy + this.height/2;
+
+        // 巨神兵繪製
+        if (this.isGiant) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            if (!this.facingRight) ctx.scale(-1, 1);
+            
+            // 陰影與光暈
+            ctx.shadowBlur = 20; ctx.shadowColor = "gold";
+
+            // 腿部 (重型裝甲)
+            ctx.fillStyle = '#2c3e50';
+            ctx.fillRect(-30, 40, 25, 60); // 後腿
+            ctx.fillRect(5, 40, 25, 60);  // 前腿
+            // 膝蓋護甲
+            ctx.fillStyle = '#e74c3c';
+            ctx.fillRect(-32, 50, 29, 15);
+            ctx.fillRect(3, 50, 29, 15);
+
+            // 軀幹
+            ctx.fillStyle = '#c0392b'; // 紅色主裝甲
+            ctx.beginPath(); ctx.moveTo(-40, -30); ctx.lineTo(40, -30); ctx.lineTo(30, 40); ctx.lineTo(-30, 40); ctx.fill();
+            
+            // 胸口散熱孔與核心
+            ctx.fillStyle = '#f1c40f'; // 金色排氣口
+            ctx.fillRect(-25, -10, 15, 10);
+            ctx.fillRect(10, -10, 15, 10);
+            // 核心反應爐
+            ctx.fillStyle = '#00ffff';
+            ctx.beginPath(); ctx.arc(0, 5, 8, 0, Math.PI*2); ctx.fill();
+
+            // 頭部
+            ctx.fillStyle = '#ecf0f1'; // 白色頭盔
+            ctx.fillRect(-15, -55, 30, 25);
+            // V字天線
+            ctx.fillStyle = '#f1c40f';
+            ctx.beginPath(); ctx.moveTo(0, -45); ctx.lineTo(-30, -75); ctx.lineTo(-10, -45); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(0, -45); ctx.lineTo(30, -75); ctx.lineTo(10, -45); ctx.fill();
+            // 綠色雙眼
+            ctx.fillStyle = '#00ff00';
+            ctx.fillRect(-12, -48, 24, 4);
+
+            // 手臂與巨劍
+            ctx.fillStyle = '#c0392b'; // 肩甲
+            ctx.beginPath(); ctx.arc(0, -30, 55, Math.PI, 0); ctx.fill(); 
+
+            // 手臂
+            ctx.fillStyle = '#34495e';
+            ctx.fillRect(20, -20, 20, 50);
+            
+            // 光子巨劍
+            ctx.shadowBlur = 15; ctx.shadowColor = "cyan";
+            ctx.fillStyle = '#95a5a6'; // 劍柄
+            ctx.fillRect(25, -10, 10, 20);
+            ctx.fillStyle = '#00ffff'; // 劍刃 (巨大)
+            ctx.beginPath(); ctx.moveTo(30, -10); ctx.lineTo(140, -50); ctx.lineTo(30, 10); ctx.fill();
+
+            // 背部推進器火焰
+            ctx.shadowBlur = 10; ctx.shadowColor = "orange";
+            ctx.fillStyle = '#ff4500';
+            ctx.beginPath(); ctx.moveTo(-25, 40); ctx.lineTo(-45, 80+Math.random()*20); ctx.lineTo(-35, 40); ctx.fill();
+            
+            ctx.restore();
+            return;
+        }
+
+        // 迴旋斬特效 (普通模式)
+        if (this.spinTimer > 0) {
+            ctx.save(); ctx.translate(cx, cy); ctx.rotate(frameCount * 0.5);
+            ctx.beginPath(); ctx.arc(0, 0, this.spinRadius, 0, Math.PI*2);
+            ctx.fillStyle = `rgba(255, 255, 0, ${this.spinTimer/15 * 0.5})`; ctx.fill();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(0, 0, this.spinRadius - 5, 0, Math.PI*1.5); ctx.stroke();
+            ctx.fillStyle = '#00ffff'; ctx.fillRect(-5, -this.spinRadius, 10, this.spinRadius*2); ctx.fillRect(-this.spinRadius, -5, this.spinRadius*2, 10);
+            ctx.restore();
+        }
+        
+        ctx.save(); ctx.translate(cx, cy);
+        if (!this.facingRight) ctx.scale(-1, 1);
+
+        if (this.inSubmarine) {
+            ctx.fillStyle = '#f1c40f'; 
+            ctx.beginPath(); ctx.ellipse(0, 10, 40, 20, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#3498db'; ctx.beginPath(); ctx.arc(10, 0, 12, Math.PI, 0); ctx.fill();
+            ctx.fillStyle = '#7f8c8d'; ctx.fillRect(-45, 5, 5, 10);
+            if (Math.floor(Date.now() / 100) % 2 === 0) { ctx.fillStyle = '#ecf0f1'; ctx.fillRect(-50, 0, 5, 20); }
+            ctx.fillStyle = '#2c3e50'; ctx.beginPath(); ctx.arc(30, 15, 5, 0, Math.PI*2); ctx.fill();
+            ctx.restore();
+            return; 
+        }
+
+        const bodyColor = currentLevel === 1 ? '#3498db' : (currentLevel === 2 ? '#e74c3c' : '#f39c12');
+        const darkColor = '#2980b9'; const jointColor = '#7f8c8d';
+        let legAngle = 0;
+        if (this.hasFlightGear) legAngle = Math.PI / 4;
+        let legOffset = 0;
+        if (!this.hasFlightGear && this.isWalking && this.grounded) legOffset = Math.sin(this.animTimer * 0.2) * 5;
+
+        ctx.save();
+        if (this.isSquatting) {
+            ctx.scale(1, 0.6);
+            ctx.translate(0, 20);
+        }
+
+        if (this.hasFlightGear) ctx.rotate(legAngle * 0.5);
+        
+        ctx.fillStyle = darkColor; ctx.save(); ctx.translate(-10, 15); if(this.hasFlightGear) ctx.rotate(legAngle); ctx.fillRect(0, 0, 8, 15); ctx.restore();
+        
+        ctx.save();
+        ctx.translate(-5, -10); 
+        ctx.rotate(-Math.PI / 6); 
+        ctx.fillStyle = '#34495e'; ctx.fillRect(-2, 0, 6, 25); ctx.strokeStyle = '#2c3e50'; ctx.strokeRect(-2, 0, 6, 25);
+        if (this.spinTimer <= 0) {
+            ctx.fillStyle = '#ecf0f1'; ctx.fillRect(-1, -8, 4, 8); ctx.fillStyle = '#f1c40f'; ctx.fillRect(-3, -8, 8, 2); 
+        }
+        ctx.restore();
+
+        ctx.fillStyle = bodyColor; ctx.beginPath(); ctx.moveTo(-12, -15); ctx.lineTo(12, -15); ctx.lineTo(10, 15); ctx.lineTo(-10, 15); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = bodyColor; ctx.fillRect(-8, -28, 16, 13);
+        ctx.fillStyle = '#f1c40f'; ctx.beginPath(); ctx.moveTo(0, -28); ctx.lineTo(-10, -38); ctx.lineTo(10, -38); ctx.lineTo(0, -28); ctx.fill();
+        ctx.fillStyle = '#2ecc71'; ctx.fillRect(-6, -24, 12, 4);
+        ctx.fillStyle = bodyColor; ctx.fillRect(8, -15, 8, 25);
+        
+        if (currentLevel === 2) {
+            ctx.fillStyle = '#bdc3c7'; ctx.fillRect(10, 10, 25, 6);
+            ctx.fillStyle = '#00ffff'; ctx.fillRect(30, 10, 5, 6);
+        } else {
+            ctx.fillStyle = darkColor; ctx.fillRect(8, 5, 10, 8);
+        }
+
+        ctx.fillStyle = bodyColor; ctx.save(); ctx.translate(2 + legOffset, 15); if(this.hasFlightGear) ctx.rotate(legAngle); ctx.fillRect(0, 0, 8, 15); ctx.restore();
+        
+        if (this.hasFlightGear) {
+             ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(-12, -10); ctx.lineTo(-30, 0); ctx.lineTo(-30, 20); ctx.lineTo(-12, 10); ctx.fill();
+             ctx.fillStyle = '#00ffff'; ctx.beginPath(); ctx.moveTo(-12, 10); ctx.lineTo(-25, 30 + Math.random()*10); ctx.lineTo(-9, 30 + Math.random()*10); ctx.fill();
+        } else if (!this.grounded) {
+             ctx.fillStyle = jointColor; ctx.fillRect(-15, -10, 5, 20);
+             ctx.fillStyle = currentLevel===3 ? '#ffffff' : '#f1c40f';
+             ctx.beginPath(); ctx.moveTo(-12, 10); ctx.lineTo(-18, 25); ctx.lineTo(-9, 25); ctx.fill();
+        }
+        ctx.restore(); ctx.restore();
+    }
+}
+
+class FlightItem extends Entity {
+    constructor(x, y) { super(x, y, 40, 40, '#f1c40f'); this.bob = 0; }
+    update() { this.bob += 0.1; this.y += Math.sin(this.bob) * 0.5; }
+    draw(ctx, camX, camY) {
+        const sx = this.x - camX; const sy = this.y - camY;
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(sx, sy, this.width, this.height);
+        ctx.fillStyle = '#00ffff'; ctx.beginPath(); ctx.moveTo(sx + 10, sy + 20); ctx.lineTo(sx + 30, sy + 10); ctx.lineTo(sx + 30, sy + 30); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = '10px Arial'; ctx.fillText("FLY", sx+10, sy+35);
+    }
+}
+
+class Bomb extends Entity {
+    constructor(x, y, vx, vy) { super(x, y, 14, 14, '#2c3e50'); this.vx = vx; this.vy = vy; this.timer = 45; this.rotation = 0; }
+    update() {
+        this.vy += GRAVITY; this.x += this.vx; this.y += this.vy; this.timer--; this.rotation += 0.2;
+        for (let p of platforms) {
+            if (this.checkCollision(p)) {
+                if (this.vy > 0 && this.y + this.height - this.vy <= p.y) { this.y = p.y - this.height; this.vy = -this.vy * 0.3; this.vx *= 0.6; } else if(this.y > p.y) { this.vx = -this.vx * 0.5; }
+            }
+        }
+        if (this.timer <= 0) this.explode();
+    }
+    explode() {
+        this.markedForDeletion = true; screenShake = 8;
+        for(let i=0; i<25; i++) particles.push(new Particle(this.x+7, this.y+7, '#e74c3c'));
+        enemies.forEach(e => { if (Math.sqrt((this.x-e.x)**2 + (this.y-e.y)**2) < 100) e.takeDamage(10); });
+    }
+    draw(ctx, camX, camY) {
+        const sx = this.x - camX + 7; const sy = this.y - camY + 7;
+        ctx.save(); ctx.translate(sx, sy); ctx.rotate(this.rotation);
+        ctx.fillStyle = '#2c3e50'; ctx.beginPath(); ctx.arc(0, 0, 9, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#e74c3c'; ctx.beginPath(); ctx.arc(2, -2, 3, 0, Math.PI*2); ctx.fill(); ctx.restore();
+    }
+}
+
+class Bullet extends Entity {
+    constructor(x, y, vx, color, isTorpedo=false, type='normal') {
+        super(x, y, isTorpedo?25:20, isTorpedo?8:4, color);
+        this.vx = vx; this.vy = 0; this.life = 60; this.isTorpedo = isTorpedo; this.type=type; 
+        
+        if (type === 'fire_wave') {
+            this.width = 15; this.height = 15; this.life = 40; 
+        }
+        if (type === 'giant_slash') {
+            this.width = 300; this.height = 50; this.life = 10; 
+        }
+        if (type==='lightning') { this.width=30; this.height=30; this.life=120; }
+    }
+    update() {
+        this.x += this.vx; 
+        this.y += this.vy;
+        if(this.type==='lightning') this.y += (player.y - this.y) * 0.02; 
+        this.life--;
+        if (this.life <= 0) this.markedForDeletion = true;
+        
+        if (this.type === 'fire_wave') {
+             particles.push(new Particle(this.x, this.y, '#ff4500', 2));
+        }
+
+        if (this.isTorpedo) {
+            if (Math.random()>0.5) particles.push(new Particle(this.x, this.y+4, '#fff', 0.5));
+        }
+        
+        if (this.type === 'lightning') {
+             if (this.checkCollision(player) && !player.isGiant) {
+                 player.takeDamage(1);
+                 this.markedForDeletion = true;
+                 for(let i=0; i<5; i++) particles.push(new Particle(this.x, this.y, '#ffff00', 0.5));
+             }
+        } else {
+            enemies.forEach(e => {
+                if (this.checkCollision(e)) {
+                    if (this.type !== 'giant_slash' && this.type !== 'fire_wave') {
+                        this.markedForDeletion = true; 
+                    }
+                    e.takeDamage(this.type === 'giant_slash' ? 100 : (this.type === 'fire_wave' ? 10 : 5)); // 大招傷害極高
+                    for(let i=0; i<5; i++) particles.push(new Particle(this.x, this.y, this.color, 0.5));
+                }
+            });
+        }
+    }
+    draw(ctx, camX, camY) {
+        ctx.fillStyle = this.color;
+        if (this.isTorpedo) {
+            ctx.beginPath(); ctx.ellipse(this.x - camX + 12, this.y - camY + 4, 12, 6, 0, 0, Math.PI*2); ctx.fill();
+        } else if (this.type === 'lightning') {
+            ctx.save(); ctx.translate(this.x-camX, this.y-camY);
+            ctx.strokeStyle = '#ffff00'; ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(10, 10); ctx.lineTo(5, 20); ctx.lineTo(15, 30); ctx.stroke();
+            ctx.restore();
+        } else if (this.type === 'giant_slash') {
+            ctx.save();
+            ctx.translate(this.x - camX, this.y - camY);
+            if(this.vx < 0) { ctx.scale(-1, 1); ctx.translate(-this.width, 0); }
+            ctx.shadowBlur = 20; ctx.shadowColor = "#00ffff";
+            ctx.fillStyle = 'rgba(0, 255, 255, 0.8)';
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.quadraticCurveTo(this.width/2, -20, this.width, 0); 
+            ctx.quadraticCurveTo(this.width/2, 40, 0, 20); 
+            ctx.fill();
+            ctx.restore();
+        } else if (this.type === 'fire_wave') {
+        } else {
+            ctx.fillRect(this.x - camX, this.y - camY, this.width, this.height);
+        }
+    }
+}
+
+class Enemy extends Entity {
+    constructor(x, y, type) {
+        let w = 40, h = 40;
+        if (type === 1) { w=90; h=90; }
+        if (type === 2) { w=50; h=30; }
+        if (type === 3) { w=120; h=100; }
+        if (type === 4) { w=70; h=25; }
+        if (type === 5) { w=50; h=60; } // 水母
+        if (type === 6) { w=150; h=120; } // 八爪魚Boss
+        super(x, y, w, h, '#fff');
+        this.type = type;
+        this.isHealer = false; // 預設
+        
+        if (type === 0) this.maxHp = 15;
+        if (type === 1) this.maxHp = 40;
+        if (type === 2) this.maxHp = 1; 
+        if (type === 3) this.maxHp = 80; 
+        if (type === 4) this.maxHp = 20; 
+        if (type === 5) this.maxHp = 15; 
+        if (type === 6) { this.maxHp = 200; this.tentacles = 4; } // Boss
+        
+        this.hp = this.maxHp; this.animTimer = Math.random() * 100; this.startX = x; this.startY = y;
+        this.shootTimer = 0;
+    }
+    update() {
+        const dist = player.x - this.x; this.animTimer++;
+        if (this.type === 0 || this.type === 1) {
+            if (Math.abs(dist) < 600) {
+                const speed = this.type === 0 ? 1.5 : 0.5; this.vx = dist > 0 ? speed : -speed;
+            } else this.vx = 0;
+            this.vy += GRAVITY; this.x += this.vx; this.y += this.vy;
+            for (let p of platforms) { if (this.checkCollision(p) && this.vy > 0 && this.y + this.height - this.vy <= p.y + 10) { this.y = p.y - this.height; this.vy = 0; } }
+        } else if (this.type === 5) {
+            this.y = this.startY + Math.sin(this.animTimer * 0.05) * 100;
+            // 水母發射雷電
+            if (Math.abs(dist) < 500) {
+                this.shootTimer++;
+                if (this.shootTimer > 100) {
+                    this.shootTimer = 0;
+                    projectiles.push(new Bullet(this.x, this.y, dist>0?3:-3, '#ffff00', false, 'lightning'));
+                }
+            }
+        } else if (this.type === 6) {
+            // 八爪魚 Boss
+            this.y = this.startY + Math.sin(this.animTimer * 0.02) * 20;
+        } else {
+            if (Math.abs(dist) < 900) {
+                if (this.type === 2) { 
+                    if (this.isHealer) {
+                        // 黃金魚會逃跑
+                        this.vx = 3; this.y = this.startY + Math.sin(this.animTimer * 0.1) * 50;
+                    } else {
+                        this.vx = -4; this.y = this.startY + Math.sin(this.animTimer * 0.1) * 50; 
+                    }
+                }
+                else if (this.type === 3) { this.vx = dist > 0 ? 0.5 : -0.5; this.vy = (player.y - this.y) > 0 ? 0.2 : -0.2; this.y += this.vy; }
+                else if (this.type === 4) {
+                    const angle = Math.atan2(player.y - this.y, player.x - this.x);
+                    this.vx = Math.cos(angle) * 3.0; this.vy = Math.sin(angle) * 3.0; this.y += this.vy;
+                }
+                this.x += this.vx;
+            }
+        }
+        if (this.checkCollision(player)) {
+            player.takeDamage(1); player.vx = this.x > player.x ? -10 : 10; player.vy = -5;
+        }
+        if (this.y > canvas.height + 200) this.markedForDeletion = true;
+    }
+    takeDamage(dmg) {
+        // Boss 觸手判定
+        if (this.type === 6 && this.tentacles > 0) {
+            this.tentacles--;
+            // 斷肢特效
+            for(let i=0; i<10; i++) particles.push(new Particle(this.x+Math.random()*this.width, this.y+this.height, '#ff0000', 2));
+            if(this.tentacles === 0) {
+                // 本體暴露
+                screenShake = 15;
+            }
+            return; // 不扣血
+        }
+
+        this.hp -= dmg;
+        for(let i=0; i<3; i++) particles.push(new Particle(this.x+this.width/2, this.y+this.height/2, '#fff', 1));
+        if (this.hp <= 0) {
+            this.markedForDeletion = true; score += this.type === 3 ? 1000 : (this.type===6?5000:150);
+            player.addEnergy(1); // 擊殺加能量
+            
+            // 回血魚
+            if (this.isHealer) {
+                player.hp = 5; updateHealthUI();
+                document.getElementById('comms-box').style.display = 'block';
+                document.getElementById('comms-text').innerText = "【系統】獲得補給！HP全滿！";
+                setTimeout(() => { document.getElementById('comms-box').style.display = 'none'; }, 2000);
+            }
+            
+            document.getElementById('score-display').innerText = score.toString().padStart(4, '0'); screenShake = 5;
+            for(let i=0; i<15; i++) particles.push(new Particle(this.x+Math.random()*this.width, this.y+Math.random()*this.height, '#e74c3c'));
+        }
+    }
+    draw(ctx, camX, camY) {
+        const sx = this.x - camX; const sy = this.y - camY;
+        const hpPct = Math.max(0, this.hp/this.maxHp);
+        ctx.fillStyle = '#c0392b'; ctx.fillRect(sx, sy-10, this.width, 4);
+        ctx.fillStyle = '#2ecc71'; ctx.fillRect(sx, sy-10, this.width*hpPct, 4);
+
+        if (this.type === 0) { ctx.fillStyle='#95a5a6'; ctx.fillRect(sx, sy, this.width, this.height); ctx.fillStyle='#e67e22'; ctx.fillRect(sx+10, sy+10, 20, 10); }
+        else if (this.type === 1) { ctx.fillStyle='#546e7a'; ctx.fillRect(sx, sy, this.width, this.height); ctx.fillStyle='#e74c3c'; ctx.fillRect(sx+30, sy+20, 30, 30); }
+        else if (this.type === 2) {
+            ctx.fillStyle = this.isHealer ? '#f1c40f' : '#3498db'; // 黃金魚
+            ctx.beginPath(); ctx.moveTo(sx+this.width, sy+this.height/2); ctx.lineTo(sx, sy); ctx.lineTo(sx+10, sy+this.height/2); ctx.lineTo(sx, sy+this.height); ctx.fill();
+            ctx.fillStyle='#f1c40f'; ctx.beginPath(); ctx.arc(sx+40, sy+10, 3, 0, Math.PI*2); ctx.fill();
+        } else if (this.type === 3) {
+            ctx.fillStyle='#bdc3c7'; ctx.beginPath(); ctx.ellipse(sx+this.width/2, sy+this.height/2, this.width/2, this.height/2, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle='#7f8c8d';
+            ctx.beginPath(); ctx.moveTo(sx+40, sy+10); ctx.lineTo(sx+80, sy-40); ctx.lineTo(sx+80, sy+10); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(sx+40, sy+this.height-10); ctx.lineTo(sx+80, sy+this.height+40); ctx.lineTo(sx+80, sy+this.height-10); ctx.fill();
+            ctx.fillStyle='#e74c3c'; ctx.beginPath(); ctx.arc(sx+30, sy+50, 15, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(sx+35, sy+45, 5, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle='#2c3e50'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(sx+60, sy+20); ctx.lineTo(sx+60, sy+80); ctx.stroke();
+        } else if (this.type === 4) {
+            ctx.save(); ctx.translate(sx+this.width/2, sy+this.height/2); ctx.rotate(Math.atan2(this.vy, this.vx));
+            ctx.fillStyle='#95a5a6'; ctx.beginPath(); ctx.ellipse(0, 0, 35, 12, 0, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle='#f1c40f'; ctx.beginPath(); ctx.moveTo(20, -5); ctx.lineTo(50, 0); ctx.lineTo(20, 5); ctx.fill();
+            ctx.restore();
+        } else if (this.type === 5) {
+            ctx.fillStyle='rgba(255, 100, 255, 0.8)';
+            ctx.beginPath(); ctx.arc(sx+25, sy+20, 20, Math.PI, 0); ctx.fill();
+            ctx.strokeStyle='rgba(255, 100, 255, 0.6)'; ctx.lineWidth=3;
+            for(let i=0; i<3; i++) {
+                ctx.beginPath(); ctx.moveTo(sx+15+i*10, sy+20);
+                ctx.quadraticCurveTo(sx+15+i*10 + Math.sin(this.animTimer*0.1)*10, sy+40, sx+15+i*10, sy+60); ctx.stroke();
+            }
+        } else if (this.type === 6) {
+            // 八爪魚 Boss
+            ctx.fillStyle = '#8e44ad'; // 紫色
+            // 畫觸手
+            for(let i=0; i<4; i++) {
+                if (i < this.tentacles) {
+                    ctx.fillStyle = '#9b59b6';
+                    ctx.beginPath();
+                    ctx.moveTo(sx + 30 + i*30, sy + 80);
+                    const tLen = 60 + Math.sin(this.animTimer*0.1 + i)*20;
+                    ctx.quadraticCurveTo(sx + 10 + i*40, sy + 80 + tLen/2, sx + 30 + i*30, sy + 80 + tLen);
+                    ctx.lineTo(sx + 40 + i*30, sy + 80);
+                    ctx.fill();
+                }
+            }
+            // 本體
+            ctx.fillStyle = '#8e44ad';
+            ctx.beginPath(); ctx.ellipse(sx+75, sy+50, 60, 50, 0, 0, Math.PI*2); ctx.fill();
+            // 眼睛
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx+50, sy+40, 15, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(sx+100, sy+40, 15, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(sx+50, sy+40, 5, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(sx+100, sy+40, 5, 0, Math.PI*2); ctx.fill();
+        }
+    }
+}
+
+class Goal extends Entity {
+    constructor(x, y) { super(x, y, 60, 100, '#2ecc71'); this.pulse = 0; }
+    update() { this.pulse += 0.1; }
+    draw(ctx, camX, camY) {
+        const sx = this.x - camX + this.width/2; const sy = this.y - camY + this.height/2;
+        ctx.save(); ctx.translate(sx, sy); ctx.strokeStyle = '#2ecc71'; ctx.lineWidth = 3;
+        for(let i=0; i<3; i++) {
+            const s = 1 + Math.sin(this.pulse + i*2)*0.1;
+            ctx.beginPath(); ctx.ellipse(0, 0, 20*s, 40*s, 0, 0, Math.PI*2); ctx.stroke();
+        }
+        ctx.restore();
+    }
+}
+
+class Particle {
+    constructor(x, y, color, sizeMult=1) {
+        this.x=x; this.y=y; this.color=color; this.size=(Math.random()*5+2)*sizeMult;
+        this.vx=(Math.random()-0.5)*10; this.vy=(Math.random()-0.5)*10; this.life=30;
+    }
+    update() { this.x+=this.vx; this.y+=this.vy; this.vy+=0.2; this.life--; this.size*=0.9; }
+    draw(ctx, camX, camY) { ctx.fillStyle=this.color; ctx.fillRect(this.x-camX, this.y-camY, this.size, this.size); }
+}
+function createDust(x, y, count, color) { for(let i=0; i<count; i++) particles.push(new Particle(x, y, color)); }
+
+function startLevel(levelNum) {
+    currentLevel = levelNum;
+    document.getElementById('level-display').innerText = "LV." + levelNum;
+    const trans = document.getElementById('level-transition');
+    
+    player.hasFlightGear = false;
+    player.inSubmarine = false;
+
+    if (levelNum === 2) {
+        trans.innerHTML = "LEVEL 2<br>天空戰線 (SKY FRONT)";
+        player.color = '#e74c3c';
+        GRAVITY = DEFAULT_GRAVITY;
+    } else if (levelNum === 3) {
+        trans.innerHTML = "LEVEL 3<br>深海海溝 (DEEP TRENCH)";
+        player.color = '#f39c12';
+        player.inSubmarine = true; // Level 3 搭潛水艇
+        GRAVITY = 0.3; 
+    } else {
+        GRAVITY = DEFAULT_GRAVITY;
+    }
+    
+    if (levelNum > 1) {
+        trans.style.opacity = 1; setTimeout(() => { trans.style.opacity = 0; }, 3000);
+    }
+
+    platforms = []; enemies = []; projectiles = []; particles = []; flightItem = null;
+    
+    let groundY = canvas.height - 100;
+    let currentX = -100;
+    const levelLength = 30; 
+    platforms.push({x: -200, y: groundY, width: 600, height: 200});
+    currentX = 400;
+    let lastPlatY = groundY; 
+
+    for(let i=0; i<levelLength; i++) {
+        const segmentW = Math.random() * 300 + 300;
+        
+        if (levelNum === 2 && i === Math.floor(levelLength / 2)) {
+             flightItem = new FlightItem(currentX + 200, lastPlatY - 200);
+        }
+
+        if (levelNum === 1) {
+            platforms.push({x: currentX, y: groundY, width: segmentW, height: 200});
+            if (Math.random() > 0.3) {
+                const type = Math.random() > 0.7 ? 1 : 0; const ey = type === 0 ? groundY - 40 : groundY - 90;
+                enemies.push(new Enemy(currentX + segmentW/2, ey, type));
+            }
+        } else if (levelNum === 2) {
+            const gap = Math.random() * 100 + 50; 
+            let platY = lastPlatY + (Math.random() * 200 - 100); 
+            if (platY > groundY) platY = groundY;
+            if (platY < groundY - 300) platY = groundY - 300;
+            platforms.push({x: currentX + gap, y: platY, width: segmentW, height: 40});
+            lastPlatY = platY;
+            
+            if (Math.random() > 0.4) {
+                const midPoint = Math.floor(levelLength / 2);
+                let type = Math.random() > 0.7 ? 3 : 2; 
+                // 增加裝甲旗魚出現率 (Type 4)
+                if (i > midPoint && Math.random() > 0.4) type = 4; 
+
+                if (type === 2) { for(let k=0; k<3; k++) enemies.push(new Enemy(currentX + gap + segmentW + k*100, platY - 100 - Math.random()*100, 2)); }
+                else if (type === 3) { 
+                    const bossX = currentX + gap + segmentW/2; const bossY = platY - 150;
+                    enemies.push(new Enemy(bossX, bossY, 3)); enemies.push(new Enemy(bossX - 50, bossY - 50, 2)); enemies.push(new Enemy(bossX - 50, bossY + 50, 2));
+                } else if (type === 4) {
+                    const fishX = currentX + gap + segmentW/2; const fishY = platY - 200;
+                    enemies.push(new Enemy(fishX, fishY, 4)); if(Math.random() > 0.5) enemies.push(new Enemy(fishX - 50, fishY + 50, 4));
+                }
+            }
+            currentX += gap;
+        } else if (levelNum === 3) {
+            const gap = Math.random() * 80 + 50;
+            let platY = lastPlatY + (Math.random() * 100 - 50); 
+            if (platY > groundY + 100) platY = groundY + 100;
+            if (platY < groundY - 200) platY = groundY - 200;
+            platforms.push({x: currentX + gap, y: platY, width: segmentW, height: 40});
+            lastPlatY = platY;
+            
+            // 生成唯一補血魚 (LV3中間)
+            if (i === Math.floor(levelLength/2)) {
+                const healer = new Enemy(currentX + gap + segmentW/2, platY - 100, 2);
+                healer.isHealer = true;
+                enemies.push(healer);
+            }
+            
+            if (Math.random() > 0.3) {
+                // 只生成水母 (Type 5)
+                enemies.push(new Enemy(currentX + gap + segmentW/2, platY - 150, 5));
+            }
+            currentX += gap;
+        }
+        currentX += segmentW;
+    }
+
+    // LV3 Boss 生成
+    if (levelNum === 3) {
+        enemies.push(new Enemy(currentX + 200, lastPlatY - 200, 6)); // Boss
+        currentX += 600; // 延長終點
+    }
+
+    goal = new Goal(currentX, lastPlatY - 100);
+    player.x = 0; player.y = groundY - 200; player.vx = 0; player.vy = 0;
+}
+
+function resetGame() {
+    gameRunning = true; isVictory = false; score = 0;
+    document.getElementById('score-display').innerText = "0000";
+    document.getElementById('game-over-screen').style.display = 'none';
+    document.getElementById('game-over-title').innerText = "任務失敗";
+    document.getElementById('game-over-title').className = "";
+    
+    player = new Player(0, 0); 
+    startLevel(1); 
+    updateHealthUI(); 
+    updateEnergyUI();
+    
+    if(gameContainer) gameContainer.focus();
+    requestAnimationFrame(update);
+}
+
+function checkLevelComplete() {
+    if (currentLevel === 1) startLevel(2);
+    else if (currentLevel === 2) startLevel(3);
+    else gameWin();
+}
+
+function gameWin() {
+    gameRunning = false; isVictory = true;
+    document.getElementById('final-score').innerText = score;
+    const title = document.getElementById('game-over-title'); title.innerText = "全關卡完成！"; title.className = "victory";
+    document.getElementById('game-over-screen').style.display = 'flex'; generateMissionReport(true);
+}
+
+function gameOver() {
+    gameRunning = false;
+    document.getElementById('final-score').innerText = score;
+    document.getElementById('game-over-screen').style.display = 'flex'; generateMissionReport(false);
+}
+
+function update() {
+    if (!gameRunning) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const targetCamX = player.x - canvas.width / 3; camera.x += (targetCamX - camera.x) * 0.1;
+    const targetCamY = player.y - canvas.height / 1.5; camera.y += (targetCamY - camera.y) * 0.08;
+    
+    let shakeX = 0, shakeY = 0;
+    if (screenShake > 0) { shakeX = (Math.random()-0.5)*screenShake; shakeY = (Math.random()-0.5)*screenShake; screenShake *= 0.9; if(screenShake<1) screenShake=0; }
+
+    if (currentLevel === 1) ctx.fillStyle = '#0f0c29'; 
+    else if (currentLevel === 2) ctx.fillStyle = '#87CEEB'; 
+    else ctx.fillStyle = '#001e36'; 
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    backgroundStars.forEach(star => {
+        ctx.fillStyle = currentLevel === 2 ? 'rgba(255,255,255,0.6)' : (currentLevel===3?'rgba(100, 200, 255, 0.3)':star.color); 
+        let sx = (star.x - camera.x * star.speed) % canvas.width; if(sx<0) sx+=canvas.width;
+        let sy = (star.y - camera.y * star.speed * 0.5) % canvas.height;
+        ctx.beginPath(); ctx.arc(sx, sy, currentLevel===1?star.size:(currentLevel===2?star.size*3:star.size), 0, Math.PI*2); ctx.fill();
+    });
+
+    const dx = camera.x + shakeX; const dy = camera.y + shakeY;
+
+    if (flightItem && !player.hasFlightGear) {
+        flightItem.update(); flightItem.draw(ctx, dx, dy);
+        if (player.checkCollision(flightItem)) {
+            player.hasFlightGear = true; flightItem = null; 
+            for(let i=0; i<20; i++) particles.push(new Particle(player.x, player.y, '#f1c40f', 2));
+            document.getElementById('comms-box').style.display = 'block';
+            document.getElementById('comms-text').innerText = "【系統】飛行模組已啟動！";
+            setTimeout(() => { document.getElementById('comms-box').style.display = 'none'; }, 4000);
+        }
+    }
+
+    if (goal.x - dx < canvas.width + 200) {
+        goal.update(); goal.draw(ctx, dx, dy);
+        if (player.checkCollision(goal)) checkLevelComplete();
+    }
+
+    platforms.forEach(p => {
+        if (p.x - dx < canvas.width && p.x + p.width - dx > 0) {
+            if (currentLevel === 1) {
+                ctx.fillStyle = '#2c3e50'; ctx.fillRect(p.x-dx, p.y-dy, p.width, p.height);
+                ctx.fillStyle = '#7f8c8d'; ctx.fillRect(p.x-dx, p.y-dy, p.width, 10);
+            } else if (currentLevel === 2) {
+                ctx.fillStyle = '#ecf0f1'; 
+                for(let i=0; i<p.width; i+=30) { ctx.beginPath(); ctx.arc(p.x-dx+i+15, p.y-dy+20, 25, 0, Math.PI*2); ctx.fill(); }
+                ctx.fillRect(p.x-dx, p.y-dy+10, p.width, p.height-10);
+            } else {
+                ctx.fillStyle = '#5d4037'; ctx.fillRect(p.x-dx, p.y-dy, p.width, p.height);
+                ctx.fillStyle = '#ff7043'; 
+                for(let i=0; i<p.width; i+=40) { ctx.beginPath(); ctx.arc(p.x-dx+i, p.y-dy, 10, 0, Math.PI*2); ctx.fill(); }
+            }
+        }
+    });
+
+    player.update(); player.draw(ctx, dx, dy);
+
+    enemies.forEach((e, i) => {
+        if (e.x-dx < canvas.width+100 && e.x+e.width-dx > -100) { e.update(); e.draw(ctx, dx, dy); }
+        if (e.markedForDeletion) enemies.splice(i, 1);
+    });
+    projectiles.forEach((p, i) => { p.update(); p.draw(ctx, dx, dy); if (p.markedForDeletion) projectiles.splice(i, 1); });
+    particles.forEach((p, i) => { p.update(); p.draw(ctx, dx, dy); if (p.life <= 0) particles.splice(i, 1); });
+
+    frameCount++; requestAnimationFrame(update);
+}
+
+window.addEventListener('keydown', (e) => {
+    if(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') { keys.jump = true; keys.up = true; }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+    if (e.code === 'KeyZ' || e.code === 'Space') keys.shoot = true;
+    if (e.code === 'KeyC') keys.sword = true;
+    if (e.code === 'KeyX') keys.ultimate = true;
+});
+window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'ArrowUp' || e.code === 'KeyW') { keys.jump = false; keys.up = false; }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+    if (e.code === 'KeyZ' || e.code === 'Space') keys.shoot = false;
+    if (e.code === 'KeyC') keys.sword = false;
+    if (e.code === 'KeyX') keys.ultimate = false;
+});
+function setupTouchBtn(id, k) {
+    const b = document.getElementById(id);
+    const start = (e) => { e.preventDefault(); if(k==='jump') keys.up=true; keys[k] = true; b.classList.add('pressed'); };
+    const end = (e) => { e.preventDefault(); if(k==='jump') keys.up=false; keys[k] = false; b.classList.remove('pressed'); };
+    b.addEventListener('mousedown', start); b.addEventListener('mouseup', end);
+    b.addEventListener('touchstart', start); b.addEventListener('touchend', end);
+}
+setupTouchBtn('btn-left', 'left'); setupTouchBtn('btn-right', 'right');
+setupTouchBtn('btn-jump', 'jump'); setupTouchBtn('btn-bomb', 'shoot');
+setupTouchBtn('btn-ulti', 'ultimate');
+
+</script>
+</body>
+</html>
